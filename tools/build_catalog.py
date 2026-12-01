@@ -111,6 +111,8 @@ def catalog_rows():
         r["conf_type"] = tp
         r["conf_group"] = sp["GROUP"][tp]
         r["conf_rep"] = "" if tp == "N" else (f"{txt}（{basis}）" if basis else txt)
+        if r["code"] in sp.get("RECHECKED", {}):
+            r["src"] = f"確認済（{sp['RECHECKED'][r['code']]}）"
         keep.append(r)
     return keep
 
