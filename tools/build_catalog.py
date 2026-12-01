@@ -111,8 +111,6 @@ def catalog_rows():
         r["conf_type"] = tp
         r["conf_group"] = sp["GROUP"][tp]
         r["conf_rep"] = "" if tp == "N" else (f"{txt}（{basis}）" if basis else txt)
-        if tp == "B3":
-            r["conf_rep"] = f"{txt}（{basis}）"
         keep.append(r)
     return keep
 
