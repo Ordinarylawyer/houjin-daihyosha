@@ -91,7 +91,8 @@ function judge() {
     } else if (r.code === "ET-L5") {
       r = { ...r, basis: c.conf_rep, verified: c.src, note: r.note + `\n通常の代表者は ${c.rep}（${c.basis}）。` };
     } else if (["ET-L2", "ET-L7"].includes(r.code)) {
-      const kanji = c.conf_rep.includes("監事");
+      const role = confRole(c.conf_rep);
+      const kanji = role === "監事";
       const unreg = c.grp_label === "登記しない法人";
       r = { ...r, rep: c.conf_rep, basis: c.conf_rep, kind: "代表者", verified: c.src,
         // 一覧の法人で監事が登記事項になっているものはない（組合等登記令2条2項・独法等登記令2条2項・各根拠法の登記規定。docs/14 §8）
@@ -100,14 +101,29 @@ function judge() {
             // 監事の代表が定款次第の法人は定款も要る（監査権限限定組合になりうる法人／定款で定めるところにより監事が代表する法人）
             (c.conf_rep.includes("監査権限限定") ? "、定款（監事の監査の範囲を会計に限定する定めの有無の確認。最新のもの）"
               : c.conf_rep.includes("定款で定めるところにより") ? "、定款（監事が代表する旨の定めの確認）" : "")
-          : c.conf_rep.includes("特別代理人") ? "特別代理人選任決定（書）" : c.docs,
+          : role === "監査委員" ? (unreg ? c.docs : "法人の登記事項証明書（法人の存在と代表者の確認。監査委員は登記事項でない）") +
+            "、監査委員会の選定を証する書面（監査委員が訴訟の当事者であるときは、経営委員会が定めたことを証する書面）"
+          : ["監査役", "監督役員"].includes(role)
+            ? `登記事項証明書（履歴事項全部証明書又は現在事項全部証明書。${role}は登記事項だが、代表者事項証明書には載らない）`
+          : role === "総会の定める者" ? "登記事項証明書（法人の存在の確認）、総会の議事録（代表者を定めた決議の確認）"
+          : role === "特別代理人" ? "特別代理人選任決定（書）" : c.docs,
         note: `通常の代表者は ${c.rep}（${c.basis}）。` +
           (kanji ? (unreg ? "この法人は登記をしないので、監事も選任（任命）を証する書面で確認してください。"
-            : "監事は登記事項でないので、監事の選任（任命）を証する書面で確認してください。") : "") +
+            : "監事は登記事項でないので、監事の選任（任命）を証する書面で確認してください。")
+          : role === "監査委員" ? "監査委員は登記事項でないので、監査委員会の選定を証する書面で確認してください（監査委員が訴訟の当事者であるときは、経営委員会が定める者が代表します）。"
+            + "訴え以外の利益相反事項は、裁判所が選任する特別代理人が代表します。" : "") +
           (r.code === "ET-L7" ? "この特則は現在の代表者との利益相反事項に関するもので、役員であった者との訴えには及びません。" : "") };
     }
   }
   return r;
+}
+// 特則の代表者の資格は、特則の文の頭（最初の「（」の前）で決める。
+// 日本放送協会のように、後ろに「訴え以外の利益相反事項は…特別代理人」と続く文があるため（放送法46条の2第1項・58条）。
+// 監査役（特定目的会社・相互会社）・監督役員（投資法人）は登記事項（資産流動化法22条2項8号、保険業法64条2項7号、投信法166条2項10号）
+function confRole(cr) {
+  const head = cr.split("（")[0];
+  for (const role of ["監事", "監査委員", "監査役", "監督役員", "特別代理人"]) if (head.includes(role)) return role;
+  return head.includes("総会") ? "総会の定める者" : "";
 }
 const choOf = () => ans("CH-K") ?? ans("KE-K");
 const CHO = { P: "知事", C: "市長", T: "町長", V: "村長", W: "区長" };
@@ -117,8 +133,8 @@ function titleOf(r) {
   if (t === "TK" && sl && ans("TK-K") === sl.kind) return sl.rep + (r.title.includes("職務代理者") ? "職務代理者" : "");
   if (["ET-L1", "ET-L3", "ET-L6"].includes(r.code)) return corp?.title ?? "";
   if (["ET-L2", "ET-L7"].includes(r.code)) {
-    const cr = corp?.conf_rep ?? "";
-    return cr.includes("監事") ? "監事" : cr.includes("特別代理人") ? "特別代理人" : "";
+    const role = confRole(corp?.conf_rep ?? "");
+    return role === "総会の定める者" ? "" : role;
   }
   if (t === "KE" && ke && r.title.includes("事業管理者")) {
     if (ke.mname && ke.mname !== "（置かない）") return ke.mname;
