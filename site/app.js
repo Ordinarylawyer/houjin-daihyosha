@@ -103,6 +103,9 @@ function judge() {
               : c.conf_rep.includes("定款で定めるところにより") ? "、定款（監事が代表する旨の定めの確認）" : "")
           : role === "監査委員" ? (unreg ? c.docs : "法人の登記事項証明書（法人の存在と代表者の確認。監査委員は登記事項でない）") +
             "、監査委員会の選定を証する書面（監査委員が訴訟の当事者であるときは、経営委員会が定めたことを証する書面）"
+          : ["監査役", "監督役員"].includes(role)
+            ? `登記事項証明書（履歴事項全部証明書又は現在事項全部証明書。${role}は登記事項だが、代表者事項証明書には載らない）`
+          : role === "総会の定める者" ? "登記事項証明書（法人の存在の確認）、総会の議事録（代表者を定めた決議の確認）"
           : role === "特別代理人" ? "特別代理人選任決定（書）" : c.docs,
         note: `通常の代表者は ${c.rep}（${c.basis}）。` +
           (kanji ? (unreg ? "この法人は登記をしないので、監事も選任（任命）を証する書面で確認してください。"
@@ -115,10 +118,12 @@ function judge() {
   return r;
 }
 // 特則の代表者の資格は、特則の文の頭（最初の「（」の前）で決める。
-// 日本放送協会のように、後ろに「訴え以外の利益相反事項は…特別代理人」と続く文があるため（放送法46条の2第1項・58条）
+// 日本放送協会のように、後ろに「訴え以外の利益相反事項は…特別代理人」と続く文があるため（放送法46条の2第1項・58条）。
+// 監査役（特定目的会社・相互会社）・監督役員（投資法人）は登記事項（資産流動化法22条2項8号、保険業法64条2項7号、投信法166条2項10号）
 function confRole(cr) {
   const head = cr.split("（")[0];
-  return head.includes("監事") ? "監事" : head.includes("監査委員") ? "監査委員" : head.includes("特別代理人") ? "特別代理人" : "";
+  for (const role of ["監事", "監査委員", "監査役", "監督役員", "特別代理人"]) if (head.includes(role)) return role;
+  return head.includes("総会") ? "総会の定める者" : "";
 }
 const choOf = () => ans("CH-K") ?? ans("KE-K");
 const CHO = { P: "知事", C: "市長", T: "町長", V: "村長", W: "区長" };
@@ -128,7 +133,8 @@ function titleOf(r) {
   if (t === "TK" && sl && ans("TK-K") === sl.kind) return sl.rep + (r.title.includes("職務代理者") ? "職務代理者" : "");
   if (["ET-L1", "ET-L3", "ET-L6"].includes(r.code)) return corp?.title ?? "";
   if (["ET-L2", "ET-L7"].includes(r.code)) {
-    return confRole(corp?.conf_rep ?? "");
+    const role = confRole(corp?.conf_rep ?? "");
+    return role === "総会の定める者" ? "" : role;
   }
   if (t === "KE" && ke && r.title.includes("事業管理者")) {
     if (ke.mname && ke.mname !== "（置かない）") return ke.mname;
