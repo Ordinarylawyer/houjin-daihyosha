@@ -59,9 +59,14 @@ function prune() {
 const typeQs = () => S.master.questions.filter((q) => q.type === S.type.code)
   .sort((a, b) => a.order - b.order || a.code.localeCompare(b.code));
 const visibleQs = () => { const m = ansMap(); return typeQs().filter((q) => condOk(q.cond, m)); };
+// 選択肢は「コード=ラベル」。条件付きは「コード=ラベル^条件」（条件の「又は」は「,」で書く）
 const choices = (q) => q.choices.split("|").filter((c) => c.includes("=")).map((c) => {
-  const i = c.indexOf("="); return { code: c.slice(0, i), label: c.slice(i + 1) };
+  const i = c.indexOf("="), rest = c.slice(i + 1), j = rest.indexOf("^");
+  return { code: c.slice(0, i), label: j < 0 ? rest : rest.slice(0, j),
+    cond: j < 0 ? "" : rest.slice(j + 1).replaceAll(",", "|") };
 });
+// 回答に記録する条件：質問の表示条件の各グループに選択肢の条件を足す（前の回答が変わって外れたら消える）
+const ansCond = (qc, cc) => !cc ? (qc ?? "") : !qc ? cc : qc.split("||").map((g) => `${g};${cc}`).join("||");
 function setAnswer(q, code, label, cond, ord) {
   S.answers = S.answers.filter((a) => a.q !== q);
   S.answers.push({ q, a: code, label, cond: cond ?? "", ord: ord ?? 0 });
@@ -419,7 +424,8 @@ function viewCheck(code) {
       <button type="button" class="btn" id="reset">回答をすべて消す</button></div>`;
   app.querySelectorAll("input[type=radio]").forEach((inp) => inp.onchange = () => {
     const q = S.master.questions.find((x) => x.code === inp.name);
-    setAnswer(q.code, inp.value, inp.dataset.label, q.cond, q.order);
+    const ch = choices(q).find((c) => c.code === inp.value);
+    setAnswer(q.code, inp.value, inp.dataset.label, ansCond(q.cond, ch?.cond), q.order);
     const y = window.scrollY;
     viewCheck(code);
     window.scrollTo(0, y);
@@ -436,7 +442,7 @@ function qView(q, i, m) {
   return h`<section class="q${cur !== undefined ? " answered" : ""}">
     <div class="qt">${i + 1}. ${esc(q.text)}</div>
     ${q.help ? `<details><summary>補足</summary>${esc(q.help)}</details>` : ""}
-    <div class="opts" role="radiogroup" aria-label="${esc(q.text)}">${choices(q).map((c) => h`
+    <div class="opts" role="radiogroup" aria-label="${esc(q.text)}">${choices(q).filter((c) => condOk(c.cond, m)).map((c) => h`
       <label><input type="radio" name="${esc(q.code)}" value="${esc(c.code)}" data-label="${esc(c.label)}"${cur === c.code ? " checked" : ""}>
         <span>${esc(c.label)}</span></label>`).join("")}</div>
     ${auto ? `<p class="muted small">回答: ${esc(auto.label)}</p>` : ""}

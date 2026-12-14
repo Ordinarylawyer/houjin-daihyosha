@@ -58,8 +58,29 @@ def visible(qs, answers):
     return [q for q in qs if cond_ok(q["cond"], answers)]
 
 
-def choices(q):
-    return [c.split("=", 1) for c in q["choices"].split("|")]
+def choices_full(q):
+    """[(コード, ラベル, 選択肢の条件)]。「K=ラベル^条件」の条件は、値の区切りを「,」で書いてあるので「|」に戻す"""
+    out = []
+    for c in q["choices"].split("|"):
+        k, rest = c.split("=", 1)
+        lab, _, cond = rest.partition("^")
+        out.append((k, lab, cond.replace(",", "|")))
+    return out
+
+
+def choices(q, ans=None):
+    """[(コード, ラベル)]。ans を渡すと、選択肢の条件が成り立つものだけ"""
+    return [(k, lab) for k, lab, cond in choices_full(q) if ans is None or cond_ok(cond, ans)]
+
+
+def ans_cond(q, code):
+    """回答に記録する条件（アプリと同じ）：質問の表示条件の各グループに選択肢の条件を足したもの"""
+    cc = next(c for k, _, c in choices_full(q) if k == code)
+    if not cc:
+        return q["cond"]
+    if not q["cond"]:
+        return cc
+    return "||".join(g + ";" + cc for g in q["cond"].split("||"))
 
 
 def judge(rules, answers):
@@ -77,7 +98,7 @@ def paths(qs):
         if nxt is None:
             yield dict(ans)
             return
-        for k, _ in choices(nxt):
+        for k, _ in choices(nxt, ans):
             ans[nxt["code"]] = k
             yield from rec(ans)
             del ans[nxt["code"]]
@@ -97,10 +118,17 @@ def check():
     for r in RS:
         if "||" in r["cond"]:
             errs.append(f"{r['code']}: ルールの成立条件に || は使えない（ルールを分ける）")
+    conds = [(x, x["cond"]) for x in QS + RS]
+    for x in QS:
+        for k, _, cc in choices_full(x):
+            if "||" in cc:
+                errs.append(f"{x['code']}: 選択肢 {k} の条件に || は使えない")
+            conds.append((x, cc))
     for x in QS + RS:
         if x["type"] not in tcodes:
             errs.append(f"{x['code']}: 種別コード {x['type']} がない")
-        for k, vals in parse_cond(x["cond"]):
+    for x, cnd in conds:
+        for k, vals in parse_cond(cnd):
             q = qmap.get(k)
             if q is None:
                 errs.append(f"{x['code']}: 条件の質問 {k} がない")
@@ -116,8 +144,11 @@ def check():
             if any(ch in s for ch in ['"']):
                 errs.append(f"{x['code']}: 使えない文字（\"）")
         for c in x["choices"].split("|"):
-            if c.count("=") != 1 or ";" in c:
+            lab, _, cc = c.partition("^")
+            if lab.count("=") != 1 or ";" in lab or "^" in cc:
                 errs.append(f"{x['code']}: 選択肢の書式 {c}")
+        if all(cc for _, _, cc in choices_full(x)):
+            warns.append(f"{x['code']}: すべての選択肢に条件がある（選択肢が 0 件になる場合がないか確認）")
     stats = {}
     for t in TYPES:
         qs = [q for q in QS if q["type"] == t["code"]]
@@ -151,19 +182,27 @@ def simulate(seed=1, steps=3000):
         rs = [r for r in RS if r["type"] == t["code"]]
         if not qs:
             continue
-        ans = {}
+        ans, acond = {}, {}
         for _ in range(steps):
             vis = visible(qs, ans)
             q = rnd.choice(vis)                      # 一覧のどの要件でも選び直せる
-            ans[q["code"]] = rnd.choice(choices(q))[0]
+            opts = choices(q, ans)
+            if not opts:
+                errs.append(f"{q['code']}: 選べる選択肢がない {ans}")
+                break
+            ans[q["code"]] = rnd.choice(opts)[0]
+            acond[q["code"]] = ans_cond(q, ans[q["code"]])  # アプリは回答に条件を記録し、それで消す
             for _ in range(4):                      # アプリの RemoveIf を 4 回
                 snap = dict(ans)
                 for k in list(ans):
-                    if not cond_ok(next(x for x in qs if x["code"] == k)["cond"], snap):
+                    if not cond_ok(acond[k], snap):
                         del ans[k]
             vis = visible(qs, ans)
             if any(k not in {x["code"] for x in vis} for k in ans):
                 errs.append(f"{t['code']}: 表示されない質問の回答が残った {ans}")
+                break
+            if any(ans[x["code"]] not in {c for c, _ in choices(x, ans)} for x in vis if x["code"] in ans):
+                errs.append(f"{t['code']}: 選べない選択肢の回答が残った {ans}")
                 break
             if all(x["code"] in ans for x in vis):
                 h = judge(rs, ans)
@@ -216,7 +255,7 @@ def write_list(path, stats):
         L.append("| コード | 質問 | 選択肢 | 表示条件 |")
         L.append("|---|---|---|---|")
         for q in qs:
-            ch = "<br>".join(f"{k}: {v}" for k, v in choices(q))
+            ch = "<br>".join(f"{k}: {v}" + (f"（{c} のとき）" if c else "") for k, v, c in choices_full(q))
             L.append(f"| {q['code']} | {q['text']} | {ch} | {q['cond'] or '常に'} |")
         L.append("\n### ルール\n")
         L.append("| 優先 | コード | 成立条件 | 結論 | 根拠条文 | 区分 | 検証 |")
