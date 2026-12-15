@@ -279,10 +279,10 @@ function listView(o) {
     cnt.textContent = `${rows.length} ${o.unit}`;
     lst.innerHTML = rows.slice(0, 400).map((r) => {
       const href = o.href(r), cur = href === location.hash;
-      return h`<li><a class="row${cur ? " active" : ""}"${cur ? ' aria-current="true"' : ""} style="display:block;text-decoration:none;color:inherit;padding:0.7em 0.9em" href="${href}">
+      return h`<li><a class="row${cur ? " active" : ""}"${cur ? ' aria-current="true"' : ""} href="${href}">
       <div class="name">${esc(o.name(r))}</div><div class="sub">${esc(o.sub(r))}</div></a></li>`;
     }).join("") +
-      (rows.length > 400 ? `<li class="muted" style="padding:0.6em 0.9em">先頭 400 件を表示しています。絞り込んでください。</li>` : "");
+      (rows.length > 400 ? `<li class="muted more">先頭 400 件を表示しています。絞り込んでください。</li>` : "");
   };
   q.oninput = draw;
   draw();
@@ -477,8 +477,8 @@ function resultView(el) {
     </div>
     <div class="disp" id="disp"></div>
     <div class="btns"><button type="button" class="btn" id="copy">表示例をコピー</button></div>
-    <h2>注記</h2><div class="card"><dd style="white-space:pre-wrap;margin:0">${esc(note || "（なし）")}</dd></div>
-    <h2>確認する資料</h2><div class="card"><dd style="white-space:pre-wrap;margin:0">${esc(r.docs || "（特になし）")}</dd></div>
+    <h2>注記</h2><div class="card"><dd class="pre">${esc(note || "（なし）")}</dd></div>
+    <h2>確認する資料</h2><div class="card"><dd class="pre">${esc(r.docs || "（特になし）")}</dd></div>
     <div class="btns"><a class="btn small" target="_blank" rel="noopener" href="${esc(reportUrl(target, `${S.type.name}（${r.code}）`))}">この判定の誤りを報告する</a></div>
   </div>`;
   const $ = (id) => el.querySelector("#" + id);
