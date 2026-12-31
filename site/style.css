@@ -136,3 +136,10 @@ main:has(.split) { max-width: 1400px; }
 .site-about ul { padding-left: 1.4em; }
 .site-about .site-about-more { margin-top: 10px; font-weight: bold; }
 @media print { .site-about { display: none !important; } }
+
+/* 構造化データ（microdata）付きのパンくず（「このアプリについて」の欄の先頭） */
+.site-crumbs { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; font-size: 12.5px; opacity: 0.85; }
+.site-crumbs li + li::before { content: "›"; margin-right: 4px; }
+
+/* アプリ名をページの見出し（h1）にした。見た目は従来どおり */
+.top h1.top-title { margin: 0; font-size: inherit; font-weight: inherit; }
